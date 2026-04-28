@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dentex — Stock Purchase Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f9fafb; --bg2: #ffffff; --bg3: #f3f4f6;
+    --border: #e5e7eb; --border2: #d1d5db;
+    --text: #111827; --text2: #6b7280; --text3: #9ca3af;
+    --blue: #2563eb; --blue-bg: #eff6ff; --blue-text: #1d4ed8;
+    --green: #16a34a; --green-bg: #f0fdf4; --green-text: #15803d;
+    --red: #dc2626; --red-bg: #fef2f2;
+    --amber: #d97706; --amber-bg: #fffbeb;
+    --coral: #ea580c; --coral-bg: #fff7ed;
+    --pink: #db2777; --pink-bg: #fdf2f8;
+    --radius: 10px; --shadow: 0 1px 3px rgba(0,0,0,0.1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  
+  /* AUTH */
+  #auth-screen { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 1rem; }
+  .auth-card { background: var(--bg2); border-radius: 16px; padding: 2.5rem; width: 100%; max-width: 400px; box-shadow: 0 4px 24px rgba(0,0,0,0.08); }
+  .auth-logo { font-size: 24px; font-weight: 700; margin-bottom: 0.25rem; }
+  .auth-sub { font-size: 14px; color: var(--text2); margin-bottom: 2rem; }
+  .field { margin-bottom: 1rem; }
+  .field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--text2); }
+  .field input { width: 100%; padding: 10px 14px; border: 1px solid var(--border2); border-radius: 8px; font-size: 14px; outline: none; transition: border 0.2s; }
+  .field input:focus { border-color: var(--blue); }
+  .btn { width: 100%; padding: 11px; background: var(--blue); color: #fff; border: none; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity 0.2s; }
+  .btn:hover { opacity: 0.9; }
+  .btn-outline { background: transparent; color: var(--blue); border: 1px solid var(--blue); margin-top: 8px; }
+  .auth-err { color: var(--red); font-size: 13px; margin-top: 8px; text-align: center; }
+
+  /* APP */
+  #app-screen { display: none; }
+  .topbar { background: var(--bg2); border-bottom: 1px solid var(--border); padding: 0 1.5rem; display: flex; align-items: center; gap: 1rem; height: 56px; position: sticky; top: 0; z-index: 100; }
+  .topbar-title { font-size: 16px; font-weight: 600; flex: 1; }
+  .topbar-user { font-size: 13px; color: var(--text2); }
+  .btn-sm { padding: 6px 14px; font-size: 13px; border-radius: 8px; border: 1px solid var(--border2); background: var(--bg3); cursor: pointer; font-weight: 500; color: var(--text); }
+  .btn-sm:hover { background: var(--border); }
+  .btn-primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .btn-primary:hover { opacity: 0.9; background: var(--blue); }
+  
+  .main { padding: 1.5rem; max-width: 1100px; margin: 0 auto; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 1.5rem; flex-wrap: wrap; }
+  .tab { padding: 7px 16px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 13px; background: var(--bg2); color: var(--text2); font-weight: 500; }
+  .tab.active { background: var(--text); color: #fff; border-color: var(--text); }
+  .section { display: none; }
+  .section.active { display: block; }
+
+  /* CARDS */
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 1.5rem; }
+  .metric { background: var(--bg2); border-radius: var(--radius); padding: 1rem; border: 1px solid var(--border); }
+  .mlabel { font-size: 11px; color: var(--text2); margin-bottom: 4px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; }
+  .mvalue { font-size: 22px; font-weight: 600; }
+  .msub { font-size: 12px; color: var(--text3); margin-top: 2px; }
+
+  /* SUPPLIER CARDS */
+  .scard { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; margin-bottom: 0.75rem; }
+  .shead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .sname { font-size: 14px; font-weight: 600; }
+  .ssub { font-size: 12px; color: var(--text2); }
+
+  /* TABLE */
+  .table-wrap { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-bottom: 1rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead { background: var(--bg3); }
+  th { text-align: left; padding: 10px 12px; font-weight: 600; font-size: 12px; color: var(--text2); border-bottom: 1px solid var(--border); }
+  th.r, td.r { text-align: right; }
+  td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg3); }
+
+  /* BADGES */
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .b-blue { background: var(--blue-bg); color: var(--blue-text); }
+  .b-green { background: var(--green-bg); color: var(--green-text); }
+  .b-amber { background: var(--amber-bg); color: var(--amber); }
+  .b-coral { background: var(--coral-bg); color: var(--coral); }
+  .b-pink { background: var(--pink-bg); color: var(--pink); }
+  .b-teal { background: #e0f7f4; color: #0d7377; }
+
+  /* PROFIT */
+  .input-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 1.5rem; }
+  .ig { display: flex; flex-direction: column; gap: 4px; }
+  .ig label { font-size: 12px; font-weight: 500; color: var(--text2); }
+  .ig input { padding: 8px 10px; border: 1px solid var(--border2); border-radius: 8px; font-size: 14px; font-weight: 500; background: var(--bg2); }
+
+  /* MODAL */
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 200; align-items: center; justify-content: center; padding: 1rem; }
+  .modal-bg.open { display: flex; }
+  .modal { background: var(--bg2); border-radius: 16px; padding: 1.75rem; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
+  .modal h3 { font-size: 16px; font-weight: 600; margin-bottom: 1.25rem; }
+  .modal .field input, .modal .field select, .modal .field textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--border2); border-radius: 8px; font-size: 14px; }
+  .modal-btns { display: flex; gap: 8px; margin-top: 1.25rem; }
+  .modal-btns button { flex: 1; padding: 10px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: 1px solid var(--border2); }
+  .btn-danger { background: var(--red-bg); color: var(--red); border-color: #fca5a5; }
+
+  .divider { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+  .rt { display: flex; justify-content: space-between; font-size: 13px; padding: 3px 0; color: var(--text2); }
+  .rt.bold { font-weight: 600; color: var(--text); border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px; }
+  .success { color: var(--green); }
+  .actions { display: flex; gap: 6px; }
+  .icon-btn { padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg2); cursor: pointer; font-size: 12px; color: var(--text2); }
+  .icon-btn:hover { background: var(--bg3); }
+
+  .loading { text-align: center; padding: 3rem; color: var(--text2); font-size: 14px; }
+  .empty { text-align: center; padding: 3rem; color: var(--text3); font-size: 14px; }
+
+  @media (max-width: 600px) {
+    .main { padding: 1rem; }
+    .topbar { padding: 0 1rem; }
+    .mvalue { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- AUTH -->
+<div id="auth-screen">
+  <div class="auth-card">
+    <div class="auth-logo">🦷 Dentex</div>
+    <div class="auth-sub">Stock Purchase Tracker</div>
+    <div id="login-form">
+      <div class="field"><label>Email</label><input type="email" id="email" placeholder="your@email.com"></div>
+      <div class="field"><label>Password</label><input type="password" id="password" placeholder="••••••••"></div>
+      <button class="btn" onclick="login()">เข้าสู่ระบบ</button>
+      <button class="btn btn-outline" onclick="toggleForm()">สมัครสมาชิก</button>
+      <div class="auth-err" id="auth-err"></div>
+    </div>
+    <div id="signup-form" style="display:none">
+      <div class="field"><label>Email</label><input type="email" id="su-email" placeholder="your@email.com"></div>
+      <div class="field"><label>Password</label><input type="password" id="su-password" placeholder="••••••••"></div>
+      <button class="btn" onclick="signup()">สมัครสมาชิก</button>
+      <button class="btn btn-outline" onclick="toggleForm()">มีบัญชีแล้ว</button>
+      <div class="auth-err" id="su-err"></div>
+    </div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app-screen">
+  <div class="topbar">
+    <div class="topbar-title">🦷 Dentex Tracker</div>
+    <span class="topbar-user" id="user-email"></span>
+    <button class="btn-sm" onclick="exportExcel()">📥 Export</button>
+    <button class="btn-sm" onclick="openAddOrder()">+ ออเดอร์</button>
+    <button class="btn-sm" onclick="logout()">ออกจากระบบ</button>
+  </div>
+  <div class="main">
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('overview',this)">ภาพรวม</button>
+      <button class="tab" onclick="showTab('orders',this)">รายการออเดอร์</button>
+      <button class="tab" onclick="showTab('profit',this)">คำนวณกำไร</button>
+    </div>
+
+    <!-- OVERVIEW -->
+    <div id="overview" class="section active">
+      <div class="metrics">
+        <div class="metric"><div class="mlabel">ต้นทุนรวม (฿)</div><div class="mvalue" id="ov-cost">-</div><div class="msub" id="ov-suppliers">-</div></div>
+        <div class="metric"><div class="mlabel">จำนวนชิ้น</div><div class="mvalue" id="ov-pcs">-</div><div class="msub">ทั้งหมด</div></div>
+        <div class="metric"><div class="mlabel">จำนวนออเดอร์</div><div class="mvalue" id="ov-orders">-</div><div class="msub">orders</div></div>
+        <div class="metric"><div class="mlabel">ต้นทุน/ชิ้น เฉลี่ย</div><div class="mvalue" id="ov-avg">-</div></div>
+      </div>
+      <div id="supplier-cards"><div class="loading">กำลังโหลด...</div></div>
+    </div>
+
+    <!-- ORDERS -->
+    <div id="orders" class="section">
+      <div id="orders-list"><div class="loading">กำลังโหลด...</div></div>
+    </div>
+
+    <!-- PROFIT -->
+    <div id="profit" class="section">
+      <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem;margin-bottom:1.5rem;">
+        <div style="font-size:13px;font-weight:600;color:var(--text2);margin-bottom:1rem;text-transform:uppercase;letter-spacing:0.04em;">ตัวแปร</div>
+        <div class="input-grid">
+          <div class="ig"><label>Rate (฿/$)</label><input type="number" id="rate" value="32.5" step="0.1" oninput="calcProfit()"></div>
+          <div class="ig"><label>Diamond Bur/ชิ้น (฿)</label><input type="number" id="p-diamond" value="55" oninput="calcProfit()"></div>
+          <div class="ig"><label>Carbide RA/ชิ้น (฿)</label><input type="number" id="p-ra" value="30" oninput="calcProfit()"></div>
+          <div class="ig"><label>Carbide FG/ชิ้น (฿)</label><input type="number" id="p-fg" value="35" oninput="calcProfit()"></div>
+          <div class="ig"><label>Polishing Bur/ชิ้น (฿)</label><input type="number" id="p-pb" value="25" oninput="calcProfit()"></div>
+          <div class="ig"><label>Polishing Strip/ชิ้น (฿)</label><input type="number" id="p-ps" value="20" oninput="calcProfit()"></div>
+          <div class="ig"><label>Platform fee %</label><input type="number" id="p-fee" value="0" step="0.5" oninput="calcProfit()"></div>
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><div class="mlabel">ต้นทุนรวม (฿)</div><div class="mvalue" id="pr-cost">-</div><div class="msub" id="pr-cpc">-</div></div>
+        <div class="metric"><div class="mlabel">รายได้รวม (฿)</div><div class="mvalue" id="pr-rev">-</div></div>
+        <div class="metric"><div class="mlabel">กำไรขั้นต้น (฿)</div><div class="mvalue" id="pr-profit">-</div><div class="msub" id="pr-margin">-</div></div>
+        <div class="metric"><div class="mlabel">ROI</div><div class="mvalue" id="pr-roi">-</div><div class="msub">เท่า</div></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Supplier / ประเภท</th><th class="r">ชิ้น</th><th class="r">ต้นทุน (฿)</th><th class="r">รายได้ (฿)</th><th class="r">กำไร (฿)</th><th class="r">Margin</th></tr></thead>
+          <tbody id="profit-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ADD ORDER MODAL -->
+<div class="modal-bg" id="order-modal">
+  <div class="modal">
+    <h3 id="modal-title">เพิ่มออเดอร์ใหม่</h3>
+    <div class="field"><label>Supplier</label>
+      <select id="m-supplier" style="width:100%;padding:9px 12px;border:1px solid var(--border2);border-radius:8px;font-size:14px;">
+        <option value="">-- เลือก supplier --</option>
+      </select>
+    </div>
+    <div class="field"><label>วันที่สั่งซื้อ</label><input type="date" id="m-date"></div>
+    <div class="field"><label>ผลรวมย่อย (฿)</label><input type="number" id="m-subtotal" placeholder="0.00" oninput="calcTotal()"></div>
+    <div class="field"><label>ส่วนลด (฿)</label><input type="number" id="m-discount" placeholder="0.00" value="0" oninput="calcTotal()"></div>
+    <div class="field"><label>ค่าจัดส่ง (฿)</label><input type="number" id="m-shipping" placeholder="0.00" value="0" oninput="calcTotal()"></div>
+    <div class="field"><label>Alibaba/Platform fee (%)</label><input type="number" id="m-fee-pct" placeholder="0" value="0" oninput="calcTotal()"></div>
+    <div class="field"><label>สกุลเงิน</label>
+      <select id="m-currency" style="width:100%;padding:9px 12px;border:1px solid var(--border2);border-radius:8px;font-size:14px;" onchange="calcTotal()">
+        <option value="THB">THB (บาท)</option>
+        <option value="USD">USD (ดอลลาร์)</option>
+      </select>
+    </div>
+    <div class="field" id="rate-field" style="display:none"><label>Rate (฿/$)</label><input type="number" id="m-rate" value="32.5" oninput="calcTotal()"></div>
+    <div style="background:var(--bg3);border-radius:8px;padding:10px 14px;font-size:13px;font-weight:600;" id="m-total-display">ทั้งหมด: ฿0.00</div>
+    <div class="field" style="margin-top:1rem;"><label>หมายเหตุ</label><textarea id="m-notes" rows="2" style="width:100%;padding:9px 12px;border:1px solid var(--border2);border-radius:8px;font-size:14px;resize:none;"></textarea></div>
+    <div class="modal-btns">
+      <button onclick="closeModal()" style="background:var(--bg3);">ยกเลิก</button>
+      <button onclick="saveOrder()" class="btn-primary btn-sm" style="flex:1;">บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://upkucgmicbbatufrovdg.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_X2exUhBph5Jqiv863OiAFA_i4B_f4K2';
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let currentUser = null;
+let allOrders = [];
+let allSuppliers = [];
+let editingOrderId = null;
+
+// SUPPLIER COLORS & BADGES
+const supplierColors = {
+  'UMGROUP LIMITED': '#2563eb',
+  'Tooth Heaven Store': '#ea580c',
+  'YaYaBao Store': '#16a34a',
+  'OLIECO Global Store': '#d97706',
+  'DCLOUD Dentistry Store': '#db2777',
+};
+const typeBadge = {
+  'Diamond Bur': 'b-blue',
+  'Carbide Low Speed': 'b-coral',
+  'Carbide High Speed': 'b-green',
+  'Polishing Bur': 'b-amber',
+  'Polishing Strip': 'b-pink',
+};
+const typePriceKey = {
+  'Diamond Bur': 'p-diamond',
+  'Carbide Low Speed': 'p-ra',
+  'Carbide High Speed': 'p-fg',
+  'Polishing Bur': 'p-pb',
+  'Polishing Strip': 'p-ps',
+};
+
+// AUTH
+function toggleForm() {
+  const lf = document.getElementById('login-form');
+  const sf = document.getElementById('signup-form');
+  lf.style.display = lf.style.display === 'none' ? '' : 'none';
+  sf.style.display = sf.style.display === 'none' ? '' : 'none';
+}
+async function login() {
+  const email = document.getElementById('email').value;
+  const password = document.getElementById('password').value;
+  const { error } = await db.auth.signInWithPassword({ email, password });
+  if (error) document.getElementById('auth-err').textContent = error.message;
+}
+async function signup() {
+  const email = document.getElementById('su-email').value;
+  const password = document.getElementById('su-password').value;
+  const { error } = await db.auth.signUp({ email, password });
+  if (error) document.getElementById('su-err').textContent = error.message;
+  else document.getElementById('su-err').textContent = 'สมัครสำเร็จ! กรุณาตรวจสอบอีเมลค่ะ';
+}
+async function logout() {
+  await db.auth.signOut();
+  document.getElementById('app-screen').style.display = 'none';
+  document.getElementById('auth-screen').style.display = 'flex';
+}
+
+db.auth.onAuthStateChange((event, session) => {
+  if (session) {
+    currentUser = session.user;
+    document.getElementById('auth-screen').style.display = 'none';
+    document.getElementById('app-screen').style.display = 'block';
+    document.getElementById('user-email').textContent = currentUser.email;
+    loadData();
+  }
+});
+
+// LOAD DATA
+async function loadData() {
+  const { data: suppliers } = await db.from('suppliers').select('*').order('name');
+  allSuppliers = suppliers || [];
+  const { data: orders } = await db.from('orders').select('*, suppliers(name,type,platform)').order('order_date', { ascending: false });
+  allOrders = orders || [];
+  renderOverview();
+  renderOrders();
+  calcProfit();
+  populateSupplierSelect();
+}
+
+function fmt(n) { return Math.round(n).toLocaleString('th-TH'); }
+function fmtDec(n) { return n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+// OVERVIEW
+function renderOverview() {
+  const totalCost = allOrders.reduce((a, o) => a + (o.total || 0), 0);
+  const totalPcs = allOrders.reduce((a, o) => a + (o.total_pcs || 0), 0);
+  document.getElementById('ov-cost').textContent = '฿' + fmt(totalCost);
+  document.getElementById('ov-pcs').textContent = totalPcs.toLocaleString();
+  document.getElementById('ov-orders').textContent = allOrders.length;
+  document.getElementById('ov-avg').textContent = totalPcs > 0 ? '฿' + (totalCost / totalPcs).toFixed(2) : '-';
+  document.getElementById('ov-suppliers').textContent = allSuppliers.length + ' suppliers';
+
+  const cards = allSuppliers.map(s => {
+    const sOrders = allOrders.filter(o => o.supplier_id === s.id);
+    const sCost = sOrders.reduce((a, o) => a + (o.total || 0), 0);
+    const sPcs = sOrders.reduce((a, o) => a + (o.total_pcs || 0), 0);
+    const color = supplierColors[s.name] || '#6b7280';
+    const badge = typeBadge[s.type] || 'b-blue';
+    return `<div class="scard">
+      <div class="shead">
+        <div class="dot" style="background:${color}"></div>
+        <div><div class="sname">${s.name}</div><div class="ssub">${s.type} · ${s.platform}</div></div>
+        <div style="margin-left:auto;text-align:right;"><div style="font-size:14px;font-weight:600;">฿${fmtDec(sCost)}</div><div style="font-size:12px;color:var(--text2)">${sOrders.length} orders · ${sPcs} ชิ้น</div></div>
+      </div>
+      <span class="badge ${badge}">${s.type}</span>
+    </div>`;
+  }).join('');
+  document.getElementById('supplier-cards').innerHTML = cards || '<div class="empty">ยังไม่มีข้อมูล</div>';
+}
+
+// ORDERS
+function renderOrders() {
+  if (!allOrders.length) {
+    document.getElementById('orders-list').innerHTML = '<div class="empty">ยังไม่มีออเดอร์ กด "+ ออเดอร์" เพื่อเพิ่ม</div>';
+    return;
+  }
+  const rows = allOrders.map(o => {
+    const s = o.suppliers;
+    const color = s ? (supplierColors[s.name] || '#6b7280') : '#6b7280';
+    const badge = s ? (typeBadge[s.type] || 'b-blue') : 'b-blue';
+    return `<tr>
+      <td><div style="display:flex;align-items:center;gap:8px;"><div class="dot" style="background:${color}"></div><div><div style="font-weight:500;font-size:13px;">${s ? s.name : '-'}</div><div style="font-size:12px;color:var(--text2)">${o.order_date || '-'}</div></div></div></td>
+      <td><span class="badge ${badge}">${s ? s.type : '-'}</span></td>
+      <td class="r" style="font-weight:600;">฿${fmtDec(o.total || 0)}</td>
+      <td class="r" style="color:var(--text2)">${o.total_pcs || '-'} ชิ้น</td>
+      <td class="r"><div class="actions"><button class="icon-btn" onclick="editOrder('${o.id}')">✏️</button><button class="icon-btn" onclick="deleteOrder('${o.id}')" style="color:var(--red)">🗑️</button></div></td>
+    </tr>`;
+  }).join('');
+  document.getElementById('orders-list').innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th>Supplier</th><th>ประเภท</th><th class="r">ต้นทุน</th><th class="r">จำนวน</th><th class="r">จัดการ</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>`;
+}
+
+// PROFIT CALC
+function calcProfit() {
+  const rate = parseFloat(document.getElementById('rate').value) || 32.5;
+  const fee = parseFloat(document.getElementById('p-fee').value) || 0;
+
+  let totalCost = 0, totalRev = 0, totalPcs = 0;
+  const rows = allSuppliers.map(s => {
+    const sOrders = allOrders.filter(o => o.supplier_id === s.id);
+    const cost = sOrders.reduce((a, o) => a + (o.total || 0), 0);
+    const pcs = sOrders.reduce((a, o) => a + (o.total_pcs || 0), 0);
+    const priceKey = typePriceKey[s.type] || 'p-diamond';
+    const sellPrice = parseFloat(document.getElementById(priceKey)?.value) || 0;
+    const rev = sellPrice * pcs;
+    const pf = rev * (fee / 100);
+    const profit = rev - cost - pf;
+    const margin = rev > 0 ? (profit / rev * 100) : 0;
+    totalCost += cost; totalRev += rev; totalPcs += pcs;
+    const badge = typeBadge[s.type] || 'b-blue';
+    return `<tr>
+      <td><span class="badge ${badge}">${s.type}</span><span style="font-size:12px;color:var(--text2);margin-left:6px;">${s.name}</span></td>
+      <td class="r">${pcs.toLocaleString()}</td>
+      <td class="r">฿${fmt(cost)}</td>
+      <td class="r">฿${fmt(rev)}</td>
+      <td class="r" style="color:${profit >= 0 ? 'var(--green)' : 'var(--red)'}">฿${fmt(profit)}</td>
+      <td class="r"><span style="color:${margin >= 50 ? 'var(--green)' : 'var(--amber)'}">${margin.toFixed(1)}%</span></td>
+    </tr>`;
+  }).join('');
+
+  const pfTotal = totalRev * (fee / 100);
+  const totalCostFinal = totalCost + pfTotal;
+  const profit = totalRev - totalCostFinal;
+  const margin = totalRev > 0 ? (profit / totalRev * 100) : 0;
+  const roi = totalCostFinal > 0 ? (totalRev / totalCostFinal) : 0;
+
+  document.getElementById('pr-cost').textContent = '฿' + fmt(totalCostFinal);
+  document.getElementById('pr-cpc').textContent = totalPcs > 0 ? '฿' + (totalCostFinal / totalPcs).toFixed(2) + '/ชิ้น' : '-';
+  document.getElementById('pr-rev').textContent = '฿' + fmt(totalRev);
+  document.getElementById('pr-profit').textContent = '฿' + fmt(profit);
+  document.getElementById('pr-margin').textContent = 'margin ' + margin.toFixed(1) + '%';
+  document.getElementById('pr-roi').textContent = roi.toFixed(1) + 'x';
+  document.getElementById('profit-rows').innerHTML = rows;
+}
+
+// MODAL
+function populateSupplierSelect() {
+  const sel = document.getElementById('m-supplier');
+  sel.innerHTML = '<option value="">-- เลือก supplier --</option>' +
+    allSuppliers.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+}
+
+function openAddOrder() {
+  editingOrderId = null;
+  document.getElementById('modal-title').textContent = 'เพิ่มออเดอร์ใหม่';
+  document.getElementById('m-supplier').value = '';
+  document.getElementById('m-date').value = new Date().toISOString().split('T')[0];
+  document.getElementById('m-subtotal').value = '';
+  document.getElementById('m-discount').value = '0';
+  document.getElementById('m-shipping').value = '0';
+  document.getElementById('m-fee-pct').value = '0';
+  document.getElementById('m-currency').value = 'THB';
+  document.getElementById('m-rate').value = '32.5';
+  document.getElementById('m-notes').value = '';
+  document.getElementById('rate-field').style.display = 'none';
+  document.getElementById('order-modal').classList.add('open');
+  calcTotal();
+}
+
+function editOrder(id) {
+  const o = allOrders.find(x => x.id === id);
+  if (!o) return;
+  editingOrderId = id;
+  document.getElementById('modal-title').textContent = 'แก้ไขออเดอร์';
+  document.getElementById('m-supplier').value = o.supplier_id;
+  document.getElementById('m-date').value = o.order_date;
+  document.getElementById('m-subtotal').value = o.subtotal;
+  document.getElementById('m-discount').value = o.discount;
+  document.getElementById('m-shipping').value = o.shipping;
+  document.getElementById('m-fee-pct').value = o.fee_pct;
+  document.getElementById('m-currency').value = o.currency || 'THB';
+  document.getElementById('m-rate').value = o.exchange_rate || 32.5;
+  document.getElementById('m-notes').value = o.notes || '';
+  document.getElementById('rate-field').style.display = o.currency === 'USD' ? '' : 'none';
+  document.getElementById('order-modal').classList.add('open');
+  calcTotal();
+}
+
+function calcTotal() {
+  const currency = document.getElementById('m-currency').value;
+  document.getElementById('rate-field').style.display = currency === 'USD' ? '' : 'none';
+  const rate = parseFloat(document.getElementById('m-rate').value) || 32.5;
+  let sub = parseFloat(document.getElementById('m-subtotal').value) || 0;
+  if (currency === 'USD') sub = sub * rate;
+  const disc = parseFloat(document.getElementById('m-discount').value) || 0;
+  const ship = parseFloat(document.getElementById('m-shipping').value) || 0;
+  const feePct = parseFloat(document.getElementById('m-fee-pct').value) || 0;
+  const subUSD = currency === 'USD' ? (parseFloat(document.getElementById('m-subtotal').value) || 0) : sub;
+  const feeAmt = currency === 'USD' ? (subUSD * feePct / 100 * rate) : (sub * feePct / 100);
+  const total = sub - disc + ship + feeAmt;
+  document.getElementById('m-total-display').textContent = 'ทั้งหมด: ฿' + fmtDec(Math.max(0, total));
+}
+
+async function saveOrder() {
+  const supplierId = document.getElementById('m-supplier').value;
+  if (!supplierId) { alert('กรุณาเลือก supplier ค่ะ'); return; }
+  const currency = document.getElementById('m-currency').value;
+  const rate = parseFloat(document.getElementById('m-rate').value) || 32.5;
+  let sub = parseFloat(document.getElementById('m-subtotal').value) || 0;
+  const subOriginal = sub;
+  if (currency === 'USD') sub = sub * rate;
+  const disc = parseFloat(document.getElementById('m-discount').value) || 0;
+  const ship = parseFloat(document.getElementById('m-shipping').value) || 0;
+  const feePct = parseFloat(document.getElementById('m-fee-pct').value) || 0;
+  const feeAmt = currency === 'USD' ? (subOriginal * feePct / 100 * rate) : (sub * feePct / 100);
+  const total = sub - disc + ship + feeAmt;
+
+  const payload = {
+    supplier_id: supplierId,
+    order_date: document.getElementById('m-date').value,
+    subtotal: subOriginal,
+    discount: disc,
+    shipping: ship,
+    fee_pct: feePct,
+    total: Math.max(0, total),
+    currency,
+    exchange_rate: rate,
+    notes: document.getElementById('m-notes').value,
+  };
+
+  if (editingOrderId) {
+    await db.from('orders').update(payload).eq('id', editingOrderId);
+  } else {
+    await db.from('orders').insert(payload);
+  }
+  closeModal();
+  loadData();
+}
+
+async function deleteOrder(id) {
+  if (!confirm('ลบออเดอร์นี้?')) return;
+  await db.from('orders').delete().eq('id', id);
+  loadData();
+}
+
+function closeModal() {
+  document.getElementById('order-modal').classList.remove('open');
+}
+
+// TABS
+function showTab(id, el) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  el.classList.add('active');
+  if (id === 'profit') calcProfit();
+}
+
+// EXPORT EXCEL
+function exportExcel() {
+  const data = allOrders.map(o => ({
+    'Supplier': o.suppliers?.name || '-',
+    'ประเภท': o.suppliers?.type || '-',
+    'วันที่': o.order_date,
+    'Sub-total': o.subtotal,
+    'ส่วนลด': o.discount,
+    'ค่าจัดส่ง': o.shipping,
+    'Fee %': o.fee_pct,
+    'ต้นทุนรวม (฿)': o.total,
+    'สกุลเงิน': o.currency,
+    'Rate': o.exchange_rate,
+    'หมายเหตุ': o.notes,
+  }));
+  const ws = XLSX.utils.json_to_sheet(data);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Orders');
+  XLSX.writeFile(wb, 'dentex-orders.xlsx');
+}
+</script>
+</body>
+</html>
+HTMLEOF
